@@ -69,6 +69,26 @@ def test_smartrecruiters_paginates(monkeypatch):
     assert jobs[0].url == "https://jobs.smartrecruiters.com/NeurableInc/1"
 
 
+def test_rippling(monkeypatch):                     # Blackrock Neurotech
+    seen = {}
+
+    def get(url, **kw):
+        seen["url"] = url
+        return FakeResp([
+            {"uuid": "25f3fc2a-b77e", "name": "AI/ML Training Performance Engineer ",
+             "department": {"id": "BCI Neuralace", "label": "BCI Neuralace"},
+             "url": "https://ats.rippling.com/blackrockneurotech/jobs/25f3fc2a-b77e",
+             "workLocation": {"label": "Salt Lake City, UT", "id": "Salt Lake City, UT"}},
+            {"uuid": "c3ca660d", "name": "Neural Data Engineer", "workLocation": None}])
+    monkeypatch.setattr(m.HTTP, "get", get)
+    a, b = m.fetch_rippling({"slug": "blackrockneurotech"})
+    assert seen["url"].endswith("/board/blackrockneurotech/jobs")
+    assert (a.id, a.title, a.location) == ("25f3fc2a-b77e", "AI/ML Training Performance Engineer",
+                                           "Salt Lake City, UT")
+    assert m.location_ok(a.location, ["us"])
+    assert b.url == "https://ats.rippling.com/blackrockneurotech/jobs/c3ca660d" and b.location == ""
+
+
 def test_amazon(monkeypatch):
     monkeypatch.setattr(m.HTTP, "get", fake_get({"jobs": [
         {"id_icims": "300001", "title": "SDE I", "job_path": "/en/jobs/300001/sde-i",

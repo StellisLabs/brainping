@@ -1,6 +1,6 @@
 # Job Watcher 👀
 
-A free, self-hosted Visualping for careers pages. Every ~15 minutes it checks 19 companies and emails you a digest the moment a new posting appears.
+A free, self-hosted Visualping for careers pages. Every ~15 minutes it checks 16 companies and emails you a digest the moment a new posting appears.
 
 ## How it works (the 30-second version)
 
@@ -14,9 +14,9 @@ It reads jobs three ways, from most to least reliable:
 
 | Method | Companies | Why |
 |---|---|---|
-| Official ATS JSON APIs | Airbnb, Anthropic, Duolingo, Waymo, Neuralink, Synchron (Greenhouse) · Spotify (Lever) · OpenAI, Merge Labs (Ashby) · Neurable (SmartRecruiters) | Public endpoints built for embedding careers pages: clean and stable |
-| Company endpoints | Amazon (`search.json`), Apple (data embedded in page) | Big companies with their own systems |
-| Link scraping ("Visualping mode") | Google, Paradromics (plain HTTP) · Meta, Meta Reality Labs, Microsoft, Uber, Precision (headless Chrome) | No public API; these pages build the list with JavaScript, so a real browser renders them and the script collects links matching a pattern |
+| Official ATS JSON APIs | Airbnb, Anthropic, Duolingo, Waymo, Neuralink, Synchron (Greenhouse) · Spotify (Lever) · OpenAI, Merge Labs (Ashby) · Neurable (SmartRecruiters) · Blackrock Neurotech (Rippling) | Public endpoints built for embedding careers pages: clean and stable |
+| Company endpoints | Amazon (`search.json`), Apple (data embedded in page). Both paused in `config.yaml` | Big companies with their own systems |
+| Link scraping ("Visualping mode") | Synchron, Paradromics (plain HTTP) · Meta Reality Labs, Microsoft, Uber, Precision (headless Chrome). Google and Meta are paused | No public API; these pages build the list with JavaScript, so a real browser renders them and the script collects links matching a pattern |
 
 Safety features:
 - **First check seeds silently**: you won't get 600 "new" Anthropic jobs on day one.
@@ -25,7 +25,7 @@ Safety features:
 - **Filters**: big companies post hundreds of roles/day, so they use the `early_career_tech` filter (SWE/ML/AI/data/research/intern/new-grad, excluding senior/staff/manager…). Neurotech companies get almost everything. Edit `config.yaml` to taste; remove a company's `filter:` line to get every posting.
 
 ### Location filter
-`settings.locations` in `config.yaml` limits alerts to **US, UK, Japan, Singapore, Germany, Ireland, Australia, France, Canada, South Korea and Hong Kong** (plus fully-remote roles). These are the top countries from the `--locations` survey, minus India, plus Hong Kong. Each country has a list of names, codes and big tech cities, because sites write the same place many ways ("Seattle, WA" / "Fremont, California, United States" / "London" / "HKG"). Jobs with **no location listed still alert**, so you never miss one just because a site left it blank. To add a place like Switzerland, just append `switzerland` to the list. Amazon is also asked directly for jobs in only those countries, so if you change the list, update `normalized_country_code[]` under Amazon in `config.yaml` too (3-letter codes like `CHE`).
+`settings.locations` in `config.yaml` limits alerts to **US, UK, Japan, Singapore, Germany, Ireland, Australia, France, Canada, South Korea and Hong Kong** (plus fully-remote roles). These are the top countries from the `--locations` survey, minus India, plus Hong Kong. Each country has a list of names, codes and big tech cities, because sites write the same place many ways ("Seattle, WA" / "Fremont, California, United States" / "London" / "HKG"). Jobs with **no location listed still alert**, so you never miss one just because a site left it blank. To add a place like Switzerland, just append `switzerland` to the list. If you turn Amazon back on, it is asked directly for jobs in only those countries, so keep `normalized_country_code[]` under Amazon in `config.yaml` in sync (3-letter codes like `CHE`).
 
 ## Setup
 
@@ -58,12 +58,41 @@ python monitor.py --test-email
 1. Create a new repo and push this folder yourself (the workflow never commits anything; job history lives in the Actions cache).
 2. Repo → Settings → Secrets and variables → Actions → add `SMTP_USER`, `SMTP_PASS`, `EMAIL_TO`.
 3. Actions tab → *Job Watcher* → **Run workflow** once to seed it.
+4. Set up an outside trigger (next section), because GitHub's own schedule is unreliable.
+
+**On-time runs with cron-job.org (recommended)**
+
+GitHub's free scheduler treats cron runs as low priority. In practice the 15-min cron in the workflow ran every 5 to 8 hours. Runs started through the API (`workflow_dispatch`) start right away, so cron-job.org (free) calls the API every 15 min. The cron in the workflow stays as a backup.
+
+1. **Make a GitHub token** at github.com/settings/personal-access-tokens/new (fine-grained):
+   - Resource owner: the account or org that owns the repo (here **StellisLabs**).
+   - Repository access: **Only select repositories** → this repo. Pick the repo *first*: the Repositories permissions box only appears after that.
+   - Repository permissions: **Actions → Read and write**. Leave Organization permissions empty.
+   - Expiration: the longest offered. Put a calendar reminder a few days before it expires.
+2. **Test it** from PowerShell (the token is asked for, so it stays out of your history):
+   ```powershell
+   $t = Read-Host "Paste token"; try { Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/StellisLabs/brainping/actions/workflows/job-watcher.yml/dispatches" -Headers @{ Authorization = "Bearer $t"; Accept = "application/vnd.github+json" } -Body '{"ref":"master"}' -ContentType "application/json"; "OK, token works" } catch { "FAILED: " + $_.ErrorDetails.Message }
+   ```
+3. **Create the cron job** on cron-job.org:
+   - URL: `https://api.github.com/repos/StellisLabs/brainping/actions/workflows/job-watcher.yml/dispatches`
+   - Schedule: every 15 minutes. Notify on failure: on (this is how you hear the token expired).
+   - Advanced → method `POST`, body `{"ref":"master"}`, headers:
+
+     | Key | Value |
+     |---|---|
+     | `Authorization` | `Bearer <token>` |
+     | `Accept` | `application/vnd.github+json` |
+     | `Content-Type` | `application/json` |
+     | `User-Agent` | `brainping-cron` (GitHub rejects requests without one) |
+4. **Test run** should return **204 No Content**, and `gh run list -L 3` shows a new `workflow_dispatch` run.
+
+If the test fails with `403 Resource not accessible by personal access token`, the token has no repo or no Actions permission: open it on GitHub and check Repository access and Actions. A 403 *without* that message usually means the `User-Agent` header is missing.
 
 Things to know:
 - **Make the repo public.** Standard runners are free & unlimited for public repos. Private repos only get 2,000 min/month, and checking every 15 min needs ~4,000+. (Your secrets stay hidden either way; only the code is public.) If you want private, change the cron to hourly: `"17 * * * *"`.
-- GitHub may delay scheduled runs at busy times, so "every 15 min" is really "every 15–30 min".
-- In public repos GitHub **auto-disables schedules after 60 days with no repo activity**. Push any small commit every ~2 months, or click "Enable workflow" if it stops.
-- Some sites (most likely Meta/Microsoft) may block GitHub's datacenter IPs. If they keep failing there but work locally, use Option B for those.
+- Two runs never overlap (the workflow's `concurrency` setting), and each job ID is emailed once, so the backup cron and cron-job.org can't cause duplicate emails.
+- In public repos GitHub **auto-disables the backup schedule after 60 days with no repo activity**. cron-job.org runs keep working anyway, but click "Enable workflow" if you see the notice.
+- Some sites (most likely Microsoft) may block GitHub's datacenter IPs. If they keep failing there but work locally, use Option B for those.
 
 **Option B: Windows Task Scheduler (runs only while your PC is on)**
 1. Create `secrets.bat` next to `run_windows.bat` (it's git-ignored):
@@ -90,6 +119,7 @@ python monitor.py --inspect URL [--browser]  # debug a careers page: link shapes
    - `jobs.lever.co/X` → `source: lever, slug: X`
    - `jobs.ashbyhq.com/X` → `source: ashby, slug: X`
    - `jobs.smartrecruiters.com/X` → `source: smartrecruiters, slug: X`
+   - `ats.rippling.com/X` → `source: rippling, slug: X`
 2. Anything else → `source: links`: paste the job-list URL (with your filters applied in the browser) and write a regex `pattern` with a `(?P<id>...)` group that matches job links. Try `mode: http` first; use `mode: browser` if `--check` finds 0 links.
 
 ## When a site breaks

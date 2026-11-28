@@ -115,6 +115,16 @@ def fetch_smartrecruiters(c):
             return out
 
 
+def fetch_rippling(c):
+    # Rippling's public job board feed: a plain list of {uuid, name, url, workLocation}.
+    slug = quote(c["slug"])
+    data = get_json(f"https://api.rippling.com/platform/api/ats/v1/board/{slug}/jobs")
+    return [Job(str(j["uuid"]), clean(j.get("name")),
+                j.get("url") or f"https://ats.rippling.com/{slug}/jobs/{j['uuid']}",
+                clean((j.get("workLocation") or {}).get("label")))
+            for j in data]
+
+
 def fetch_amazon(c):
     params = dict(c.get("params") or {})
     limit = int(params.get("result_limit", 100))
@@ -493,6 +503,7 @@ FETCHERS = {
     "lever": fetch_lever,
     "ashby": fetch_ashby,
     "smartrecruiters": fetch_smartrecruiters,
+    "rippling": fetch_rippling,
     "amazon": fetch_amazon,
     "apple": fetch_apple,
     "links": fetch_links,
