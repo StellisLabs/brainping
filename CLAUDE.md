@@ -35,7 +35,8 @@ python monitor.py --test-email              # needs SMTP_USER / SMTP_PASS / EMAI
      Optional `json_hint` + `url_template` read the JSON API calls the page makes.
 2. **Diff** — `diff_company()`: the first successful fetch only seeds (no alerts). All IDs are
    recorded as seen *before* filtering, so changing filters never resurfaces old jobs.
-3. **Filter** — `passes()`: title include/exclude (word-boundary regex) + `location_ok()`.
+3. **Filter** — `passes()`: title include/exclude (word-boundary regex; a nested list is flattened, so both filters
+   reuse the YAML anchor `hardware_terms: &hardware` via `- *hardware`) + `location_ok()`.
    `COUNTRY_ALIASES` maps countries to names, codes and cities. Short codes like `CA` only
    match as a whole comma-separated segment. `normalize_location()` strips screen-reader
    noise and `⋅`/`·` separators. Jobs with an empty location pass on purpose.

@@ -609,13 +609,21 @@ def location_ok(location: str, wanted: list[str] | None, include_remote: bool = 
     return False
 
 
+def _terms(items) -> list[str]:
+    # Flatten one level, so config.yaml can reuse a shared list (*hardware) inside exclude.
+    out = []
+    for x in items or []:
+        out.extend(x if isinstance(x, list) else [x])
+    return out
+
+
 def passes(job: Job, f: dict | None, locations: list[str] | None = None,
            include_remote: bool = True) -> bool:
     f = f or {}
     t = job.title.lower()
-    if any(_has_term(t, x) for x in f.get("exclude", [])):
+    if any(_has_term(t, x) for x in _terms(f.get("exclude"))):
         return False
-    inc = f.get("include")
+    inc = _terms(f.get("include"))
     if inc and not any(_has_term(t, x) for x in inc):
         return False
     return location_ok(job.location, f.get("locations", locations), include_remote)

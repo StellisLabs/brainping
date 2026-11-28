@@ -11,6 +11,28 @@
 #
 # `filter` points at a named filter below (or omit it to get EVERY new job).
 
+# Hardware roles to skip everywhere. Defined once here (&hardware) and reused in
+# each filter's exclude list (*hardware). Matched as whole words, like the rest.
+# Plain "hardware" is NOT listed, so software roles such as
+# "Software Engineer, Hardware Tools" still come through.
+hardware_terms: &hardware
+  - asic
+  - fpga
+  - rtl
+  - vlsi
+  - silicon
+  - design verification
+  - physical design
+  - analog
+  - mixed signal
+  - pcb
+  - electrical
+  - mechanical
+  - thermal
+  - battery
+  - hardware engineer
+  - hardware engineering
+
 filters:
   # Used for the big companies, which post hundreds of roles a day.
   early_career_tech:
@@ -53,6 +75,7 @@ filters:
       - recruiter
       - sales
       - account executive
+      - *hardware
 
   # Neurotech boards are small, so only drop clearly-off-target senior roles.
   # Delete `filter:` on a company to get literally everything.
@@ -63,6 +86,7 @@ filters:
       - vice president
       - head of
       - chief
+      - *hardware
 
 companies:
   # ── Top Tech ────────────────────────────────────────────────

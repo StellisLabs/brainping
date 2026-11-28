@@ -409,3 +409,37 @@ def test_link_segments_drop_screen_reader_text():
     [j] = m.extract_links(page, "https://synchron.com/careers",
                           r"workforcenow\.adp\.com/.*[?&]jobId=(?P<id>[\d_]+)")
     assert (j.title, j.location) == ("Pre-Clinical Coordinator", "San Diego, CA")
+
+
+# ── hardware roles are filtered out (titles from real digests, Nov 2026) ──
+def _real_filters():
+    import yaml
+    return yaml.safe_load((m.CONFIG_PATH).read_text(encoding="utf-8"))["filters"]
+
+
+@pytest.mark.parametrize("title,flt", [
+    ("ASIC Engineer, Power", "early_career_tech"),
+    ("Silicon Validation Engineer, Infra Silicon", "early_career_tech"),
+    ("Electrical Engineer, Robotics Hardware Engineering", "early_career_tech"),
+    ("FPGA Engineer, LEO Payload FPGA", "early_career_tech"),
+    ("ASIC Formal Verification Engineer, Google Cloud", "early_career_tech"),
+    ("Thermal Design Engineer", "not_exec"),
+    ("Battery Engineering Intern, Battery Systems Engineering", "not_exec"),
+])
+def test_hardware_roles_filtered_out(title, flt):
+    assert not m.passes(m.Job("1", title, "u", "Sunnyvale, CA"), _real_filters()[flt], ["us"])
+
+
+@pytest.mark.parametrize("title", [
+    "Software Engineer, Systems",
+    "Software Engineer, AI Builder - Devices and Embedded",
+    "Software Engineer, Hardware Tools and Methodology - New College Grad 2026",
+])
+def test_software_roles_near_hardware_still_pass(title):
+    assert m.passes(m.Job("1", title, "u", "Menlo Park, CA"), _real_filters()["early_career_tech"], ["us"])
+
+
+def test_nested_exclude_list_is_flattened():
+    f = {"exclude": ["director", ["asic", "fpga"]]}
+    assert not m.passes(m.Job("1", "FPGA Engineer", "u", ""), f)
+    assert m.passes(m.Job("1", "Software Engineer", "u", ""), f)
